@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Boys Awards 2026</title>
+<meta name="description" content="Votação do grupo: os melhores, os piores e os mais problemáticos. Um voto por categoria.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700;900&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="hero">
+  <button id="adminBtn" class="admin-btn" type="button">Área do administrador</button>
+  <p class="kicker">Gala anual do grupo</p>
+  <h1>The Boys<br>Awards 2026</h1>
+  <p class="sub">Os melhores, os piores e os mais problemáticos do grupo.</p>
+  <div class="progress" aria-live="polite"><span id="progTxt">0 de 0 categorias votadas</span><div class="bar"><i id="progBar"></i></div></div>
+  <button id="resBtn" class="gold-btn" type="button" hidden>Ver resultados</button>
+  <p id="demo" class="demo" hidden>Modo demonstração: os votos ficam só neste navegador. Configura o config.js para votação real.</p>
+</header>
+
+<main id="app"></main>
+
+<footer>
+  <p>Porque nem todos podem ser vencedores, mas todos podem ser nomeados. 🏆</p>
+</footer>
+
+<dialog id="codeDlg">
+  <form method="dialog" id="codeForm">
+    <h2>Acesso do administrador</h2>
+    <label for="code">Código de segurança</label>
+    <input id="code" type="password" inputmode="numeric" autocomplete="off" required>
+    <p id="codeErr" class="err" hidden>Código incorreto.</p>
+    <div class="row"><button value="cancel" class="ghost" type="button" id="codeCancel">Cancelar</button><button class="green" type="submit">Entrar</button></div>
+  </form>
+</dialog>
+
+<dialog id="resDlg" class="wide">
+  <div class="res-head">
+    <h2 id="resTitle">Resultados</h2>
+    <button class="ghost" type="button" id="resClose">Fechar</button>
+  </div>
+  <div id="adminTools" class="tools" hidden>
+    <button class="gold-btn" id="pubBtn" type="button"></button>
+    <button class="ghost" id="refBtn" type="button">Atualizar</button>
+    <span id="totVoters"></span>
+  </div>
+  <div id="resBody"></div>
+</dialog>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

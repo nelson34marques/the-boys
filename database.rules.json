@@ -1,0 +1,17 @@
+{
+  "rules": {
+    "votes": {
+      ".read": true,
+      "$cat": {
+        "$voter": {
+          ".write": "!data.exists()",
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 14"
+        }
+      }
+    },
+    "meta": {
+      ".read": true,
+      "published": { ".write": true }
+    }
+  }
+}
