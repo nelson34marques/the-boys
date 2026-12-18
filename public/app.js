@@ -26,14 +26,14 @@ const categories = [
   ["Categorias cómicas", ["Prémio NPC do Ano", "Prémio Cérebro em Manutenção", "Prémio Sem Salvação", "Prémio Duas Personalidades", "Prémio CEO do Caos", "Prémio Ghost do Ano", "Prémio Vergonha Nacional", "Prémio Pinóquio de Ouro", "Prémio Maior Decepção", "Prémio Sem Noção", "Prémio Herói sem Capa", "Prémio Sem Futuro, Mas com Potencial", "Prémio Lenda da Desgraça"]],
   ["Prémios especiais", ["Revelação do Ano", "Homem do Ano", "Maior Evolução Pessoal", "Melhor Personalidade", "Lenda do Grupo", "O Homem Mais Influente do Grupo"]]
 ];
-const categoryColors = ["#62a8ff", "#c78cff", "#ff7db5", "#ffc85a", "#54d8a1"];
+const categoryColors = ["#f3dc8a", "#e0a3a3", "#d4af37", "#c1121f", "#b98a4a"];
 const allKeys = categories.flatMap(c => c[1].map(t => c[0] + "::" + t));
 const selfKey = categories.flatMap(c => c[1].filter(t => t === "Homem do Ano").map(t => c[0] + "::" + t))[0];
 const provider = new GoogleAuthProvider();
 
-let config = { open: true, adminUid: null };
+let config = { open: true, adminUid: null, published: false };
 let users = {}, votes = {};
-let ready = false, authChecked = false, user = null, group = 0, ballot = {}, screen = "", voteSig = "", adminMode = false, adminView = "panel", authError = "", dataError = "";
+let ready = false, authChecked = false, user = null, group = 0, ballot = {}, screen = "", voteSig = "", votesAllMode = false, adminView = "panel", resultsView = false, authError = "", dataError = "";
 let configReady = false, usersReady = false, votesReady = false;
 let subs = [];
 
@@ -50,7 +50,7 @@ function bindLogout() {
   if (b) b.onclick = () => { saveDraft(); signOut(auth).catch(() => { }) };
 }
 
-function normalizeConfig(d) { d = d || {}; return { open: d.open !== false, adminUid: d.adminUid || null } }
+function normalizeConfig(d) { d = d || {}; return { open: d.open !== false, adminUid: d.adminUid || null, published: d.published === true } }
 function isAdmin() { return !!(user && config.adminUid && config.adminUid === user.uid) }
 function voters() {
   return Object.entries(users)
@@ -102,7 +102,7 @@ async function ensureProfile(guser) {
       const userRef = doc(db, "users", guser.uid);
       const userSnap = await tx.get(userRef);
       if (!cfgSnap.exists()) {
-        tx.set(configRef, { open: true, adminUid: guser.uid });
+        tx.set(configRef, { open: true, adminUid: guser.uid, published: false });
       } else {
         const data = cfgSnap.data() || {};
         if (!Object.prototype.hasOwnProperty.call(data, "adminUid")) tx.update(configRef, { adminUid: guser.uid });
@@ -130,7 +130,7 @@ function subscribeData() {
   subs.push(onSnapshot(configRef, s => {
     config = normalizeConfig(s.data());
     configReady = true;
-    if (isAdmin() !== adminMode) { adminMode = isAdmin(); subscribeData(); return }
+    if ((isAdmin() || config.published) !== votesAllMode) { votesAllMode = isAdmin() || config.published; subscribeData(); return }
     check();
   }, onDataError));
   subs.push(onSnapshot(usersCol, s => {
@@ -138,7 +138,7 @@ function subscribeData() {
     s.forEach(d => { users[d.id] = d.data() || {} });
     usersReady = true; check();
   }, onDataError));
-  if (isAdmin()) {
+  if (isAdmin() || config.published) {
     subs.push(onSnapshot(votesCol, s => {
       votes = {};
       s.forEach(d => { const b = (d.data() || {}).ballot; if (b && typeof b === "object") votes[d.id] = b });
@@ -172,8 +172,9 @@ function render() {
     app.innerHTML = `${header()}<div class="shell"><div class="card"><p class="error" style="text-align:center">${esc(dataError)}</p></div></div>`;
     bindLogout(); return;
   }
-  if (isAdmin() && adminView === "panel") { screen = "results"; renderResults(); return; }
-  const sig = JSON.stringify([config.open, voters().map(p => p.uid + ":" + p.name), user.uid, !!votes[user.uid], isAdmin()]);
+  if (isAdmin() && adminView === "panel") { screen = "results"; renderResults(false); return; }
+  if (config.published && resultsView) { screen = "results"; renderResults(true); return; }
+  const sig = JSON.stringify([config.open, config.published, voters().map(p => p.uid + ":" + p.name), user.uid, !!votes[user.uid], isAdmin()]);
   if (screen !== "vote" || sig !== voteSig) { screen = "vote"; voteSig = sig; renderVote(); }
 }
 
@@ -201,8 +202,10 @@ function renderVote() {
   const total = allKeys.length;
   const answered = allKeys.filter(k => valid.has(ballot[k])).length;
   const cat = categories[group];
-  app.innerHTML = `${header()}<div class="shell"><div class="hero"><h1>THE BOYS AWARDS 2026</h1><p>Escolhe uma pessoa por categoria.</p></div><nav class="nav">${categories.map((c, i) => `<button class="category category-${i} ${i === group ? "active" : ""} ${c[1].every(t => valid.has(ballot[c[0] + "::" + t])) ? "done" : ""}" data-group="${i}"><span class="category-number">${i + 1}</span><span>${esc(c[0])}</span></button>`).join("")}</nav><div class="card category-active category-active-${group}" style="--category-color:${categoryColors[group]}"><div class="cardhead"><h2>${esc(cat[0])}</h2><span>${answered}/${total} escolhas</span></div><div class="category-progress"><div style="width:${Math.round(answered / total * 100)}%"></div></div><div class="questions">${cat[1].map(title => { const key = cat[0] + "::" + title; return `<div class="question"><h3>${esc(title)}</h3><div class="options">${people.map(p => `<button class="option ${ballot[key] === p.uid ? "selected" : ""}" data-key="${esc(key)}" data-uid="${esc(p.uid)}" ${title === "Homem do Ano" && p.uid === user.uid ? "disabled" : ""}>${title === "Homem do Ano" && p.uid === user.uid ? "Não podes votar em ti" : esc(p.name)}</button>`).join("")}</div></div>` }).join("")}</div><div class="navbtns">${isAdmin() ? '<button class="btn" id="panel">Painel</button>' : ""}<button class="btn" id="prev" ${group === 0 ? "disabled" : ""}>Anterior</button>${group === categories.length - 1 ? '<button class="btn primary" id="send">Enviar voto</button>' : '<button class="btn primary" id="next">Seguinte</button>'}</div></div></div>`;
+  app.innerHTML = `${header()}<div class="shell"><div class="hero"><h1>THE BOYS AWARDS 2026</h1><p>Escolhe uma pessoa por categoria.</p><div class="progress"><span>${answered} de ${total} prémios escolhidos</span><div class="bar"><i style="width:${Math.round(answered / total * 100)}%"></i></div></div>${config.published ? '<button class="btn" id="viewresults" style="margin-top:12px">Ver resultados</button>' : ""}</div><nav class="nav">${categories.map((c, i) => `<button class="category category-${i} ${i === group ? "active" : ""} ${c[1].every(t => valid.has(ballot[c[0] + "::" + t])) ? "done" : ""}" data-group="${i}"><span class="category-number">${i + 1}</span><span>${esc(c[0])}</span></button>`).join("")}</nav><div class="card category-active category-active-${group}" style="--category-color:${categoryColors[group]}"><div class="cardhead"><h2>${esc(cat[0])}</h2><span>${answered}/${total} escolhas</span></div><div class="category-progress"><div style="width:${Math.round(answered / total * 100)}%"></div></div><div class="questions">${cat[1].map(title => { const key = cat[0] + "::" + title; return `<div class="question"><h3>${esc(title)}</h3><div class="options">${people.map(p => `<button class="option ${ballot[key] === p.uid ? "selected" : ""}" data-key="${esc(key)}" data-uid="${esc(p.uid)}" ${title === "Homem do Ano" && p.uid === user.uid ? "disabled" : ""}>${title === "Homem do Ano" && p.uid === user.uid ? "Não podes votar em ti" : esc(p.name)}</button>`).join("")}</div></div>` }).join("")}</div><div class="navbtns">${isAdmin() ? '<button class="btn" id="panel">Painel</button>' : ""}<button class="btn" id="prev" ${group === 0 ? "disabled" : ""}>Anterior</button>${group === categories.length - 1 ? '<button class="btn primary" id="send">Enviar voto</button>' : '<button class="btn primary" id="next">Seguinte</button>'}</div></div><p class="sitefoot">Porque nem todos podem ser vencedores, mas todos podem ser nomeados.</p></div>`;
   bindLogout();
+  const viewResults = document.querySelector("#viewresults");
+  if (viewResults) viewResults.onclick = () => { resultsView = true; screen = ""; render() };
   const panel = document.querySelector("#panel");
   if (panel) panel.onclick = () => { adminView = "panel"; screen = ""; render() };
   document.querySelectorAll(".category").forEach(b => b.onclick = () => { group = +b.dataset.group; renderVote() });
@@ -237,12 +240,24 @@ function renderVote() {
   };
 }
 
-function renderResults() {
+function renderResults(readonly) {
   const people = voters();
-  app.innerHTML = `${header()}<div class="shell"><div class="hero"><h1>PAINEL DO ADMINISTRADOR</h1><p>${Object.keys(votes).length} votação(ões) recebida(s)</p></div><div class="adminactions">${votes[user.uid] ? "" : '<button class="btn" id="govote">Votar também</button>'}<button class="btn" id="toggle">${config.open ? "Encerrar votação" : "Abrir votação"}</button><button class="btn danger" id="reset">Apagar votos</button></div>${categories.map((cat, index) => `<section class="result-section" style="--category-color:${categoryColors[index]}"><h2>${esc(cat[0])}</h2><div class="results">${cat[1].map(title => { const key = cat[0] + "::" + title; const rows = people.map(p => ({ name: p.name, votes: Object.values(votes).filter(v => v && v[key] === p.uid).length })).sort((a, b) => b.votes - a.votes); const max = rows[0]?.votes || 0; return `<article class="resultbox"><h3>${esc(title)}</h3>${rows.map((r, i) => `<div class="row"><span class="rank">${i + 1}</span><span>${esc(r.name)}</span><span class="count">${r.votes}</span><div class="bar"><div class="fill" style="width:${max ? r.votes / max * 100 : 0}%"></div></div></div>`).join("")}</article>` }).join("")}</div></section>`).join("")}</div>`;
+  const actions = readonly
+    ? '<div class="adminactions"><button class="btn" id="backvote">Voltar</button></div>'
+    : `<div class="adminactions">${votes[user.uid] ? "" : '<button class="btn" id="govote">Votar também</button>'}<button class="btn" id="publish">${config.published ? "Ocultar resultados" : "Publicar resultados"}</button><button class="btn" id="toggle">${config.open ? "Encerrar votação" : "Abrir votação"}</button><button class="btn danger" id="reset">Apagar votos</button></div>`;
+  app.innerHTML = `${header()}<div class="shell"><div class="hero"><h1>${readonly ? "RESULTADOS FINAIS" : "PAINEL DO ADMINISTRADOR"}</h1><p>${Object.keys(votes).length} votação(ões) recebida(s)</p></div>${actions}${categories.map((cat, index) => `<section class="result-section" style="--category-color:${categoryColors[index]}"><h2>${esc(cat[0])}</h2><div class="results">${cat[1].map(title => { const key = cat[0] + "::" + title; const rows = people.map(p => ({ name: p.name, votes: Object.values(votes).filter(v => v && v[key] === p.uid).length })).sort((a, b) => b.votes - a.votes); const max = rows[0]?.votes || 0; return `<article class="resultbox"><h3>${esc(title)}</h3>${rows.map((r, i) => `<div class="row"><span class="rank">${i + 1}</span><span>${esc(r.name)}</span><span class="count">${r.votes}</span><div class="bar"><div class="fill" style="width:${max ? r.votes / max * 100 : 0}%"></div></div></div>`).join("")}</article>` }).join("")}</div></section>`).join("")}</div>`;
   bindLogout();
+  if (readonly) {
+    const back = document.querySelector("#backvote");
+    if (back) back.onclick = () => { resultsView = false; screen = ""; render() };
+    return;
+  }
   const govote = document.querySelector("#govote");
   if (govote) govote.onclick = () => { adminView = "vote"; screen = ""; render() };
+  document.querySelector("#publish").onclick = async () => {
+    try { await updateDoc(configRef, { published: !config.published }) }
+    catch (e) { alert("Não foi possível publicar os resultados.") }
+  };
   document.querySelector("#toggle").onclick = async () => {
     try { await updateDoc(configRef, { open: !config.open }) }
     catch (e) { alert("Não foi possível alterar o estado da votação.") }
@@ -264,13 +279,13 @@ onAuthStateChanged(auth, guser => {
   dataError = "";
   if (guser) {
     user = { uid: guser.uid, name: guser.displayName || "Sem nome", photo: guser.photoURL || "" };
-    adminMode = false; adminView = "panel"; group = 0; screen = ""; voteSig = ""; authError = "";
+    votesAllMode = false; adminView = "panel"; resultsView = false; group = 0; screen = ""; voteSig = ""; authError = "";
     ballot = loadDraft(user.uid);
     subscribeData();
     ensureProfile(guser);
   } else {
-    user = null; group = 0; ballot = {}; screen = ""; voteSig = ""; adminMode = false; adminView = "panel"; ready = false;
-    config = { open: true, adminUid: null }; users = {}; votes = {};
+    user = null; group = 0; ballot = {}; screen = ""; voteSig = ""; votesAllMode = false; adminView = "panel"; resultsView = false; ready = false;
+    config = { open: true, adminUid: null, published: false }; users = {}; votes = {};
     render();
   }
 });

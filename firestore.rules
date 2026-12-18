@@ -9,12 +9,18 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/config/main)
         && get(/databases/$(database)/documents/config/main).data.adminUid == request.auth.uid;
     }
+    function isPublished() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/config/main)
+        && get(/databases/$(database)/documents/config/main).data.published == true;
+    }
 
     match /config/main {
       allow read: if signedIn();
       allow create: if signedIn()
         && request.resource.data.adminUid == request.auth.uid
-        && request.resource.data.open is bool;
+        && request.resource.data.open is bool
+        && request.resource.data.published is bool;
       allow update: if signedIn() && (
         isAdmin()
         || (
@@ -41,7 +47,7 @@ service cloud.firestore {
     }
 
     match /votes/{uid} {
-      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin() || isPublished());
       allow create: if signedIn()
         && uid == request.auth.uid
         && request.resource.data.keys().hasOnly(['ballot', 'at'])
